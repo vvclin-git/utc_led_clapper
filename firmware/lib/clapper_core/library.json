@@ -1,0 +1,10 @@
+{
+  "name": "clapper_core",
+  "version": "1.1.0",
+  "description": "Portable C++17 timing, protocol, power budget, NTP math, and logging core for CTK-TIME LED Clapper V1.1",
+  "build": {
+    "flags": [
+      "-std=gnu++17"
+    ]
+  }
+}

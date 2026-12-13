@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CTK-TIME LED Clapper V1.1</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="connDot"></span>
+      <strong>CTK-TIME</strong> <span class="muted">V1.1</span>
+      <span class="badge" id="hdrDevId">LED-Clapper</span>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-sm" id="btnAuth" type="button">Admin Login</button>
+    </div>
+  </header>
+
+  <div id="bannerLocked" class="banner banner-red hidden">
+    <strong>RECORDING LOCKED</strong> — Configuration changes, Wi-Fi scans, and flash erases are blocked (HTTP 423). Clock discipline continues normally.
+  </div>
+  <div id="bannerDefaultPw" class="banner banner-amber hidden">
+    <strong>DEFAULT PASSWORD IN USE</strong> — <span id="defaultPwDetail"></span>. Change passwords in System / Wi-Fi before field deployment.
+  </div>
+  <div id="bannerStale" class="banner banner-red hidden">
+    <strong>CONNECTION STALE</strong> — Unable to reach device. Displayed telemetry is outdated. Never use the browser clock as a timing reference.
+  </div>
+
+  <nav class="tabs" id="navTabs">
+    <button class="tab active" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="wifi">Wi-Fi</button>
+    <button class="tab" data-tab="time">Time</button>
+    <button class="tab" data-tab="led">LED</button>
+    <button class="tab" data-tab="system">System</button>
+  </nav>
+
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel active">
+      <div class="grid">
+        <div class="card span-2">
+          <div class="card-head">
+            <h2>UTC Clock &amp; Uncertainty</h2>
+            <div class="row-gap">
+              <span class="badge" id="dClockState">--</span>
+              <span class="badge badge-amber hidden" id="dSlewingBadge">SLEWING</span>
+              <button class="btn btn-lock" id="btnLockToggle" type="button">Lock: OFF</button>
+            </div>
+          </div>
+          <div class="utc-big" id="dUtcIso">UNSYNCED</div>
+          <div class="kv-grid">
+            <div><span class="k">Segment ID</span><span class="v" id="dSegId">0</span></div>
+            <div><span class="k">Source / Mode</span><span class="v" id="dSource">--</span></div>
+            <div><span class="k">u_sync</span><span class="v" id="dUSync">--</span></div>
+            <div><span class="k">u_drift</span><span class="v" id="dUDrift">--</span></div>
+            <div><span class="k">u_total</span><span class="v" id="dUTotal">--</span></div>
+            <div><span class="k">Holdover</span><span class="v" id="dHoldover">--</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Live 8×8 Matrix</h2>
+            <span class="badge" id="dLedModeBadge">utc</span>
+          </div>
+          <canvas id="dashCanvas" width="192" height="192" class="matrix-canvas"></canvas>
+          <div class="kv-grid compact">
+            <div><span class="k">Payload</span><span class="v mono" id="dPayload">--</span></div>
+            <div><span class="k">Counter</span><span class="v" id="dCounter">--</span></div>
+            <div><span class="k">Rate / Bright</span><span class="v" id="dRateBright">--</span></div>
+            <div><span class="k">Current</span><span class="v" id="dCurrent">--</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Network &amp; Timing Health</h2>
+          </div>
+          <div class="kv-grid compact">
+            <div><span class="k">AP</span><span class="v" id="dApInfo">--</span></div>
+            <div><span class="k">STA</span><span class="v" id="dStaInfo">--</span></div>
+            <div><span class="k">Net Error</span><span class="v" id="dNetErr">none</span></div>
+            <div><span class="k">Lateness P99</span><span class="v" id="dLateP99">--</span></div>
+            <div><span class="k">Lateness Max</span><span class="v" id="dLateMax">--</span></div>
+            <div><span class="k">Missed Slots</span><span class="v" id="dMissed">--</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WIFI -->
+    <section id="tab-wifi" class="tab-panel">
+      <div class="card info-box">
+        <h3>Same-Phone Hotspot Workflow</h3>
+        <p>1. Save your phone hotspot SSID and password below. 2. Disconnect phone from this AP, then enable Personal Hotspot on the phone. 3. The device connects automatically, acquires NTP UTC, and preserves UTC in holdover if the hotspot turns off.</p>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>Scan &amp; Add Profile</h2>
+            <button class="btn btn-sm" id="btnScanWifi" type="button">Scan Wi-Fi</button>
+          </div>
+          <div id="scanStatus" class="muted small">Idle</div>
+          <div id="scanList" class="list-box"></div>
+          <hr>
+          <form id="formAddProfile" class="form">
+            <label>SSID <input type="text" id="wSsid" maxlength="32" required></label>
+            <label>Password <input type="password" id="wPass" maxlength="63" placeholder="Leave blank for open"></label>
+            <label>Priority (0 = highest) <input type="number" id="wPri" min="0" max="10" value="0"></label>
+            <button class="btn btn-primary" type="submit">Save Profile</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Saved Profiles</h2>
+            <button class="btn btn-sm" id="btnStaDisconnect" type="button">Disconnect STA</button>
+          </div>
+          <div id="profileList" class="list-box"></div>
+          <hr>
+          <h3>Access Point (AP)</h3>
+          <form id="formAp" class="form">
+            <label class="inline"><input type="checkbox" id="apEnabled"> Enable SoftAP (192.168.4.1)</label>
+            <label>AP SSID <input type="text" id="apSsid" maxlength="32" required></label>
+            <label>AP Password (8..63 chars, blank = keep) <input type="password" id="apPass" maxlength="63"></label>
+            <button class="btn btn-primary" type="submit">Save AP Settings</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TIME -->
+    <section id="tab-time" class="tab-panel">
+      <div class="grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>Synchronization Control</h2>
+            <button class="btn btn-primary" id="btnSyncNow" type="button">Sync NTP Now</button>
+          </div>
+          <div id="syncFeedback" class="muted small">Ready</div>
+          <div class="kv-grid compact">
+            <div><span class="k">Last Server</span><span class="v" id="tLastServer">--</span></div>
+            <div><span class="k">Last RTT</span><span class="v" id="tLastRtt">--</span></div>
+            <div><span class="k">Last u_sync</span><span class="v" id="tLastUSync">--</span></div>
+            <div><span class="k">Sync OK / Fail</span><span class="v" id="tCounts">--</span></div>
+            <div><span class="k">Last Correction</span><span class="v" id="tLastCorr">--</span></div>
+            <div><span class="k">Last Error</span><span class="v" id="tLastErr">--</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Clock &amp; Holdover Policy</h2>
+          </div>
+          <form id="formTime" class="form">
+            <label>Source Arbitration Mode
+              <select id="tSourceMode">
+                <option value="NTP_PREFERRED">NTP Preferred (default)</option>
+                <option value="USB_PREFERRED">USB Preferred</option>
+                <option value="NTP_ONLY">NTP Only</option>
+                <option value="USB_ONLY">USB Only</option>
+              </select>
+            </label>
+            <label>Primary NTP Server <input type="text" id="tNtp1" maxlength="63" required></label>
+            <label>Secondary NTP Server <input type="text" id="tNtp2" maxlength="63"></label>
+            <label>NTP Interval (s) <input type="number" id="tIntS" min="10" max="3600" required></label>
+            <label>Assumed Drift (ppm) <input type="number" id="tPpm" min="1" max="500" required></label>
+            <label>Holdover Drift Budget (ms) <input type="number" id="tDriftMs" min="1" max="1000" required></label>
+            <label>Max Accepted u_sync (ms) <input type="number" id="tMaxUSync" min="1" max="100" required></label>
+            <div class="muted small" id="tPolicyHint">Holdover limit: -- s (interval must be &lt; half)</div>
+            <button class="btn btn-primary" type="submit">Save Time Policy</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- LED -->
+    <section id="tab-led" class="tab-panel">
+      <div class="grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>LED Display Settings</h2>
+            <button class="btn btn-sm" id="btnLedDefaults" type="button">Restore Defaults</button>
+          </div>
+          <div id="ledTestWarn" class="banner banner-amber hidden">
+            <strong>NON-TIMECODE TEST MODE ACTIVE</strong> — Switch mode back to <code>utc</code> before recording.
+          </div>
+          <form id="formLed" class="form">
+            <label>Operating Mode
+              <select id="lMode">
+                <option value="utc">UTC Timecode (Normal)</option>
+                <option value="single_pixel">Test: Single Pixel Sequence</option>
+                <option value="all_on">Test: All On (Capped)</option>
+                <option value="all_off">Test: All Off</option>
+                <option value="checkerboard">Test: Checkerboard</option>
+                <option value="static_code">Test: Static Code</option>
+                <option value="orientation">Test: Orientation Arrow</option>
+              </select>
+            </label>
+            <label>Brightness (0–64, validated default 16): <strong id="lBrightVal">16</strong>
+              <input type="range" id="lBright" min="0" max="64" value="16">
+            </label>
+            <label>Active Color
+              <select id="lColor">
+                <option value="green">Green (default)</option>
+                <option value="red">Red</option>
+                <option value="blue">Blue</option>
+                <option value="white">White</option>
+              </select>
+            </label>
+            <label>Update Rate
+              <select id="lRate">
+                <option value="10">10 Hz / 100 ms (default)</option>
+                <option value="5">5 Hz / 200 ms</option>
+                <option value="20">20 Hz / 50 ms</option>
+                <option value="50">50 Hz / 20 ms (high-fps ≥ 60 fps)</option>
+              </select>
+            </label>
+            <label>Rotation
+              <select id="lRot">
+                <option value="0">0°</option>
+                <option value="90">90° CW</option>
+                <option value="180">180°</option>
+                <option value="270">270° CW</option>
+              </select>
+            </label>
+            <div class="row-gap">
+              <label class="inline"><input type="checkbox" id="lSerp"> Serpentine wiring</label>
+              <label class="inline"><input type="checkbox" id="lMirX"> Mirror X</label>
+              <label class="inline"><input type="checkbox" id="lMirY"> Mirror Y</label>
+            </div>
+            <label>Static Code Hex (16 chars, static_code mode)
+              <input type="text" id="lStaticHex" maxlength="16" placeholder="0000000000000000">
+            </label>
+            <button class="btn btn-primary" type="submit">Apply LED Settings</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Power Budget &amp; Live Matrix</h2>
+          </div>
+          <canvas id="ledCanvas" width="224" height="224" class="matrix-canvas"></canvas>
+          <div class="kv-grid compact">
+            <div><span class="k">Estimated Current</span><span class="v" id="lEstMa">--</span></div>
+            <div><span class="k">Frame Scaled</span><span class="v" id="lScaled">--</span></div>
+            <div><span class="k">TX Duration</span><span class="v" id="lTxUs">--</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SYSTEM -->
+    <section id="tab-system" class="tab-panel">
+      <div class="grid">
+        <div class="card">
+          <div class="card-head"><h2>Device &amp; Timing Diagnostics</h2></div>
+          <div class="kv-grid compact">
+            <div><span class="k">Firmware</span><span class="v" id="sFw">--</span></div>
+            <div><span class="k">Device ID</span><span class="v" id="sDevId">--</span></div>
+            <div><span class="k">Boot ID / Uptime</span><span class="v" id="sUptime">--</span></div>
+            <div><span class="k">Reset Reason</span><span class="v" id="sReset">--</span></div>
+            <div><span class="k">Free Heap</span><span class="v" id="sHeap">--</span></div>
+            <div><span class="k">Lateness P50/P95/P99/Max</span><span class="v" id="sLate">--</span></div>
+            <div><span class="k">Flash Write / Stalls</span><span class="v" id="sFlash">--</span></div>
+            <div><span class="k">Persisted Events</span><span class="v" id="sLogsCount">--</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Admin Password &amp; Maintenance</h2></div>
+          <form id="formAdmPw" class="form">
+            <label>Current Admin Password <input type="password" id="pOld" required></label>
+            <label>New Admin Password (8..63 chars) <input type="password" id="pNew" minlength="8" maxlength="63" required></label>
+            <button class="btn btn-primary" type="submit">Update Admin Password</button>
+          </form>
+          <hr>
+          <div class="row-gap wrap">
+            <a class="btn btn-sm" href="/api/logs?format=csv" download="device_log.csv">Export Logs CSV</a>
+            <a class="btn btn-sm" href="/api/logs?format=json" download="device_log.json">Export Logs JSON</a>
+            <button class="btn btn-sm" id="btnFlushLogs" type="button">Save RAM Logs</button>
+            <a class="btn btn-sm" href="/api/config" download="clapper_config.json">Export Config</a>
+          </div>
+          <form id="formImportCfg" class="form mt-sm">
+            <label>Import Config JSON <input type="file" id="cfgFile" accept=".json"></label>
+            <button class="btn btn-sm" type="submit">Import Config</button>
+          </form>
+          <hr>
+          <div class="row-gap wrap">
+            <button class="btn btn-warn" id="btnRestart" type="button">Restart Device</button>
+            <button class="btn btn-danger" id="btnFactoryReset" type="button">Factory Reset</button>
+          </div>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-head">
+            <h2>Recent Events</h2>
+            <button class="btn btn-sm" id="btnRefreshLogs" type="button">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table class="tbl">
+              <thead>
+                <tr><th>Seq</th><th>Uptime (s)</th><th>UTC</th><th>Seg</th><th>Event</th><th>P1</th><th>P2</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="logsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- LOGIN MODAL -->
+  <div id="loginModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Admin Authentication</h3>
+      <p class="muted small">Required for configuration changes on both AP and STA.</p>
+      <form id="formLogin" class="form">
+        <label>Admin Password <input type="password" id="loginPw" required autofocus></label>
+        <div class="row-gap">
+          <button class="btn btn-primary" type="submit">Sign In</button>
+          <button class="btn" id="btnLoginCancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

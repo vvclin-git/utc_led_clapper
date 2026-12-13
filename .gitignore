@@ -1,2 +1,14 @@
-/clapper_test/wifi_config.h
-/__pycache__/
+.venv/
+.pio/
+firmware/.pio/
+**/__pycache__/
+.pytest_cache/
+/legacy/clapper_test/wifi_config.h
+*.egg-info/
+firmware/test/*.exe
+firmware/test/*.pdb
+firmware/test/*.obj
+firmware/test/.zig_global/
+firmware/test/.zig_local/
+test_data/
+*.pdb

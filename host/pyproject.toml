@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ctk-time-host"
+version = "1.1.0"
+description = "Host tools for CTK-TIME LED Clapper V1.1 (decoder, reconstructor, USB CLI)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "opencv-python-headless>=4.9",
+    "pyserial>=3.5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+clapper-decode = "decode_led:main"
+clapper-reconstruct = "reconstruct_utc:main"
+clapper-cli = "clapper_cli:main"
